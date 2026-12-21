@@ -1,6 +1,6 @@
 # Credit Union Finder — API em Go
 
-API REST para listar, filtrar e detalhar credit unions. Usa um banco SQLite **mock** (dados fictícios gerados por seed) que simula um banco real. O front-end ainda não existe; o contrato está em [`contracts/openapi.yaml`](contracts/openapi.yaml).
+API REST para listar, filtrar e detalhar credit unions. Usa um banco SQLite **mock** (dados fictícios gerados por seed) que simula um banco real. O front-end (React + TypeScript + Vite) fica em [`frontend/`](#front-end); o contrato está em [`contracts/openapi.yaml`](contracts/openapi.yaml).
 
 > Todos os nomes de instituições, números, contatos e endereços são **fictícios**. Cidades e estados são reais, apenas como base geográfica.
 
@@ -116,6 +116,38 @@ curl "http://127.0.0.1:8080/api/v1/facets"
 
 Códigos: `invalid_parameters` (400), `not_found` (404), `internal_error` (500), `timeout` (503).
 
+## Front-end
+
+Lista de credit unions com busca por nome ou cidade, filtro por estado (vindo de `/api/v1/facets`), filtro por faixa de ativos, paginação numerada, estado vazio, loading e erro com "Try again". Os filtros ficam na URL, então qualquer busca pode ser compartilhada.
+
+Requisitos: Node 22.12 ou superior. Comandos rodam dentro de `frontend/`:
+
+```bash
+cd frontend
+npm ci
+```
+
+| Modo | Comando | O que acontece |
+| --- | --- | --- |
+| Demo (sem backend) | `npm run dev` | Mock local no próprio Vite, com o banner `Demo data` |
+| Integrado com a API Go | `VITE_DEMO_MODE=false VITE_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev` | Vite repassa `/api` para o backend, sem mock e sem banner |
+| Build de produção | `npm run build` | Sempre chama `VITE_API_BASE_URL` (padrão `/api`); se a API não responder, mostra o estado de erro |
+
+Para o modo integrado, suba antes a API (`go run ./cmd/seed` e `go run ./cmd/server` em `backend/`). Como o Vite faz proxy, não é preciso configurar `CORS_ORIGINS`.
+
+Endpoints usados pelo front: `GET /api/v1/credit-unions` com `q`, `state`, `min_assets`, `max_assets`, `sort=name`, `page` e `per_page=9`, e `GET /api/v1/facets` (se falhar, o front usa a lista fixa de estados).
+
+Qualidade:
+
+```bash
+npm run typecheck
+npm run lint
+npm run test        # Vitest: unidade e componentes
+npm run test:e2e    # Playwright: layout 360/768/1440 px, acessibilidade (axe) e produção sem dados demo
+```
+
+A especificação, o design e as tarefas (metodologia `tlc-spec-driven` do Tech Leads Club) estão em `.specs/`.
+
 ## Estrutura
 
 ```
@@ -132,7 +164,7 @@ backend/
   data/             banco SQLite local (ignorado pelo Git)
 contracts/
   openapi.yaml      contrato da API (usado pelo back e pelo front)
-frontend/           front-end (ainda não existe)
+frontend/           front-end React + TypeScript (Vite)
 ```
 
 ## Segurança (estado atual)

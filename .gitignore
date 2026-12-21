@@ -2,5 +2,16 @@ backend/data/*.db
 backend/data/*.db-*
 *.exe
 .env*
+!.env.example
+!frontend/.env.development
+!frontend/.env.demo
+!frontend/.env.production
 .vercel
 .claude/settings.local.json
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.local
+.DS_Store
