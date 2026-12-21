@@ -1,0 +1,354 @@
+openapi: 3.0.3
+info:
+  title: Credit Union Finder API
+  version: 0.1.0
+  description: |
+    API REST v1 para listar, filtrar e detalhar credit unions.
+    Todos os dados são **mock** (fictícios), gerados pelo comando `cmd/seed`.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Desenvolvimento local
+tags:
+  - name: Credit Unions
+  - name: Facets
+  - name: Sistema
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [Sistema]
+      summary: Status do serviço
+      responses:
+        "200":
+          description: Serviço ativo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  version: { type: string, example: 0.1.0 }
+
+  /api/v1/credit-unions:
+    get:
+      tags: [Credit Unions]
+      summary: Lista credit unions com filtros e paginação
+      description: |
+        Todos os filtros são opcionais e combinados com E.
+        Parâmetros desconhecidos retornam 400.
+        Com `lat`, `lng` e `radius_km`, a resposta inclui `distance_km`.
+        Ordenação `distance` exige os três parâmetros de localização.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: Busca por nome ou cidade da sede }
+        - { name: state, in: query, schema: { type: string, pattern: "^[A-Za-z]{2}$" }, example: TX, description: Estado da sede (2 letras) }
+        - { name: city, in: query, schema: { type: string, maxLength: 60 }, description: Cidade da sede (sem diferenciar maiúsculas) }
+        - { name: language, in: query, schema: { type: string, pattern: "^[a-z]{2}$" }, example: es, description: Idioma atendido (código ISO 639-1) }
+        - { name: product_category, in: query, schema: { type: string, enum: [checking, savings, card, loan, digital] } }
+        - { name: membership_field, in: query, schema: { type: string, maxLength: 40 }, example: Community, description: Campo de associação }
+        - { name: min_assets, in: query, schema: { type: integer, minimum: 0 }, description: Ativos mínimos em USD }
+        - { name: max_assets, in: query, schema: { type: integer, minimum: 0 }, description: Ativos máximos em USD }
+        - { name: min_rating, in: query, schema: { type: number, minimum: 0, maximum: 5 }, description: Nota média mínima }
+        - { name: lat, in: query, schema: { type: number, minimum: -90, maximum: 90 }, description: Latitude de referência (use com lng e radius_km) }
+        - { name: lng, in: query, schema: { type: number, minimum: -180, maximum: 180 }, description: Longitude de referência }
+        - { name: radius_km, in: query, schema: { type: number, exclusiveMinimum: 0, maximum: 500 }, description: Raio em km }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [name, -total_assets, -avg_rating, distance]
+            default: name
+          description: "`-` indica ordem decrescente"
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: Lista paginada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CreditUnionSummary" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/InvalidParameters" }
+
+  /api/v1/credit-unions/{id}:
+    get:
+      tags: [Credit Unions]
+      summary: Detalhe completo de uma credit union
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Cadastro completo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CreditUnionDetail" }
+        "400": { $ref: "#/components/responses/InvalidParameters" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/credit-unions/{id}/branches:
+    get:
+      tags: [Credit Unions]
+      summary: Agências de uma credit union
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: state, in: query, schema: { type: string, pattern: "^[A-Za-z]{2}$" } }
+        - { name: city, in: query, schema: { type: string, maxLength: 60 } }
+      responses:
+        "200":
+          description: Lista de agências
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Branch" }
+        "400": { $ref: "#/components/responses/InvalidParameters" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/facets:
+    get:
+      tags: [Facets]
+      summary: Valores disponíveis para montar filtros no front
+      responses:
+        "200":
+          description: Facets com contagens
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Facets" }
+
+  /openapi.yaml:
+    get:
+      tags: [Sistema]
+      summary: Este contrato
+      responses:
+        "200":
+          description: Documento OpenAPI em YAML
+          content:
+            application/yaml:
+              schema: { type: string }
+
+components:
+  responses:
+    InvalidParameters:
+      description: Parâmetros inválidos
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Registro não encontrado
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, enum: [invalid_parameters, not_found, internal_error, timeout] }
+            message: { type: string }
+            details:
+              type: object
+              additionalProperties: { type: string }
+              description: Mensagem por campo (presente em invalid_parameters)
+
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        total_pages: { type: integer }
+
+    LatLng:
+      type: object
+      properties:
+        lat: { type: number, example: 30.2672 }
+        lng: { type: number, example: -97.7431 }
+
+    CreditUnionSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: Riverbend Community Federal Credit Union }
+        charter_code: { type: string, example: MOCK-10000 }
+        membership_field: { type: string, example: Community }
+        hq_city: { type: string, example: Austin }
+        hq_state: { type: string, example: TX }
+        location: { $ref: "#/components/schemas/LatLng" }
+        total_assets: { type: integer, description: Em USD }
+        members_count: { type: integer }
+        avg_rating: { type: number, example: 4.2 }
+        ratings_count: { type: integer }
+        languages:
+          type: array
+          items: { type: string }
+          example: [es, vi]
+          description: Códigos ISO 639-1
+        distance_km:
+          type: number
+          description: Presente apenas com lat/lng/radius_km
+
+    Address:
+      type: object
+      properties:
+        street: { type: string }
+        city: { type: string }
+        state: { type: string }
+        zip: { type: string }
+
+    Financials:
+      type: object
+      properties:
+        total_assets: { type: integer }
+        members_count: { type: integer }
+        deposits: { type: integer }
+        loans: { type: integer }
+        net_worth: { type: integer }
+        capital_ratio: { type: number, description: Percentual }
+
+    Contact:
+      type: object
+      properties:
+        website: { type: string }
+        phone: { type: string }
+        email: { type: string }
+
+    Rating:
+      type: object
+      properties:
+        average: { type: number }
+        count: { type: integer }
+
+    Branch:
+      type: object
+      properties:
+        id: { type: integer }
+        credit_union_id: { type: integer }
+        name: { type: string }
+        address: { $ref: "#/components/schemas/Address" }
+        location: { $ref: "#/components/schemas/LatLng" }
+        opening_hours: { type: string }
+        has_atm: { type: boolean }
+        has_drive_thru: { type: boolean }
+
+    Product:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        category: { type: string, enum: [checking, savings, card, loan, digital] }
+        description: { type: string }
+        apr_min: { type: number, nullable: true }
+        apr_max: { type: number, nullable: true }
+        fee_info: { type: string }
+
+    Language:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        bilingual_agents: { type: integer }
+
+    Channel:
+      type: object
+      properties:
+        kind: { type: string, enum: [phone, chat, mobile_app, online_banking, video] }
+        label: { type: string }
+        value: { type: string }
+        hours: { type: string }
+
+    Badge:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        granted_year: { type: integer }
+
+    Review:
+      type: object
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        created_at: { type: string, format: date }
+
+    CreditUnionDetail:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        charter_code: { type: string }
+        founded_year: { type: integer }
+        description: { type: string }
+        membership_field: { type: string }
+        headquarters: { $ref: "#/components/schemas/Address" }
+        location: { $ref: "#/components/schemas/LatLng" }
+        financials: { $ref: "#/components/schemas/Financials" }
+        contact: { $ref: "#/components/schemas/Contact" }
+        rating: { $ref: "#/components/schemas/Rating" }
+        is_mock: { type: boolean }
+        branches:
+          type: array
+          items: { $ref: "#/components/schemas/Branch" }
+        products:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        languages:
+          type: array
+          items: { $ref: "#/components/schemas/Language" }
+        channels:
+          type: array
+          items: { $ref: "#/components/schemas/Channel" }
+        badges:
+          type: array
+          items: { $ref: "#/components/schemas/Badge" }
+        reviews:
+          type: array
+          description: Até 10 avaliações mais recentes
+          items: { $ref: "#/components/schemas/Review" }
+
+    FacetValue:
+      type: object
+      properties:
+        value: { type: string }
+        label: { type: string }
+        count: { type: integer }
+
+    Facets:
+      type: object
+      properties:
+        states:
+          type: array
+          items: { $ref: "#/components/schemas/FacetValue" }
+        languages:
+          type: array
+          items: { $ref: "#/components/schemas/FacetValue" }
+        product_categories:
+          type: array
+          items: { $ref: "#/components/schemas/FacetValue" }
+        membership_fields:
+          type: array
+          items: { $ref: "#/components/schemas/FacetValue" }
+        asset_range:
+          type: object
+          properties:
+            min: { type: integer }
+            max: { type: integer }
