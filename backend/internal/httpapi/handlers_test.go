@@ -39,6 +39,21 @@ func do(t *testing.T, h http.Handler, method, target string, headers map[string]
 	return rec
 }
 
+func TestHealthReturnsOK(t *testing.T) {
+	h := newTestHandler(t)
+	rec := do(t, h, "GET", "/api/v1/health", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["status"] != "ok" || body["version"] != "test" {
+		t.Fatalf("health inesperado: %v", body)
+	}
+}
+
 func TestListReturnsEnvelope(t *testing.T) {
 	h := newTestHandler(t)
 	rec := do(t, h, "GET", "/api/v1/credit-unions?per_page=5", nil)
