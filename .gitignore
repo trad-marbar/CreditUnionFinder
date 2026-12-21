@@ -1,0 +1,6 @@
+backend/data/*.db
+backend/data/*.db-*
+*.exe
+.env*
+.vercel
+.claude/settings.local.json
